@@ -1,30 +1,36 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import 'package:demo_mobile_feature/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('NotificationDetailScreen renders sample notification UI', (
+    WidgetTester tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') return null;
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Chi tiết thông báo'), findsOneWidget);
+    expect(find.text('Zalo'), findsOneWidget);
+    expect(find.text('com.zing.zalo'), findsOneWidget);
+    expect(find.text('Đã nhận'), findsOneWidget);
+    expect(find.text('17:30:08 · 08/12/2026'), findsOneWidget);
+    expect(find.text('NỘI DUNG THÔNG BÁO'), findsOneWidget);
+    expect(find.text('Tin nhắn mới từ Minh Anh'), findsOneWidget);
+    expect(find.text('Sao chép nội dung'), findsOneWidget);
+    expect(find.text('Xóa'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.tap(find.text('Sao chép nội dung'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã sao chép nội dung thông báo'), findsOneWidget);
   });
 }
