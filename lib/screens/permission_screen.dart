@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'notification_list_screen.dart';
 
 class PermissionScreen extends StatefulWidget {
   const PermissionScreen({super.key});
@@ -7,26 +9,87 @@ class PermissionScreen extends StatefulWidget {
   State<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends State<PermissionScreen> {
-  // Trạng thái cấp quyền để trưởng nhóm dễ dàng gắn logic thật sau này
+class _PermissionScreenState extends State<PermissionScreen>
+    with WidgetsBindingObserver {
+  static const _channel =
+  MethodChannel('com.example.demo_mobile_feature/permission');
+
   bool _isGranted = false;
 
-  void _openPermissionSettings() {
-    // TODO: Trưởng nhóm gắn logic mở cài đặt Notification Access của Android tại đây
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Đang mở Cài đặt quyền truy cập thông báo...'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncPermissionStatus();
   }
 
-  void _checkPermissionStatus() {
-    // TODO: Trưởng nhóm gắn logic kiểm tra lại trạng thái quyền tại đây
-    setState(() {
-      // Demo chuyển trạng thái khi bấm Kiểm tra lại (có thể sửa lại theo logic thật)
-      _isGranted = !_isGranted;
-    });
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Tự cập nhật trạng thái ngay khi người dùng gạt bật trong Cài đặt và quay lại app
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncPermissionStatus();
+    }
+  }
+
+  Future<bool> _syncPermissionStatus() async {
+    try {
+      final bool granted =
+          await _channel.invokeMethod('isNotificationPermissionGranted') ?? false;
+      if (mounted) {
+        setState(() {
+          _isGranted = granted;
+        });
+      }
+      return granted;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 1. Bấm "Mở Cài đặt cấp quyền" -> Mở màn hình Notification Access của Android
+  Future<void> _openPermissionSettings() async {
+    try {
+      await _channel.invokeMethod('openNotificationSettings');
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Không thể mở Cài đặt: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  // 2. Bấm "Kiểm tra lại" -> Nếu đã cấp quyền thì chuyển sang Trang 2
+  Future<void> _checkPermissionStatus() async {
+    final granted = await _syncPermissionStatus();
+    if (!mounted) return;
+
+    if (granted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const NotificationListScreen(),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Bạn chưa bật quyền Notification Access cho ứng dụng. Vui lòng gạt bật trong Cài đặt!',
+          ),
+          backgroundColor: Color(0xFFEA580C),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -147,7 +210,8 @@ class _PermissionScreenState extends State<PermissionScreen> {
 
               // Thẻ trạng thái: Chưa cấp quyền | Notification Access
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
                   color: _isGranted
                       ? const Color(0xFFECFDF5)
