@@ -11,9 +11,45 @@ class PermissionScreen extends StatefulWidget {
   State<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends State<PermissionScreen> {
-  // Trạng thái cấp quyền để trưởng nhóm dễ dàng gắn logic thật sau này
+class _PermissionScreenState extends State<PermissionScreen>
+    with WidgetsBindingObserver {
   bool _isGranted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _syncPermissionStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Tự động kiểm tra lại quyền ngay khi người dùng gạt bật bên Cài đặt và quay lại app
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncPermissionStatus();
+    }
+  }
+
+  Future<bool> _syncPermissionStatus() async {
+    bool granted;
+    try {
+      granted = await NotificationService.hasNotificationAccess();
+    } on PlatformException {
+      granted = false;
+    } on MissingPluginException {
+      granted = false;
+    }
+    if (mounted) {
+      setState(() => _isGranted = granted);
+    }
+    return granted;
+  }
 
   Future<void> _openPermissionSettings() async {
     try {
@@ -26,22 +62,16 @@ class _PermissionScreenState extends State<PermissionScreen> {
     } on MissingPluginException {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Notification Access chỉ hỗ trợ trên Android.')),
+        const SnackBar(
+            content: Text('Notification Access chỉ hỗ trợ trên Android.')),
       );
     }
   }
 
   Future<void> _checkPermissionStatus() async {
-    bool granted;
-    try {
-      granted = await NotificationService.hasNotificationAccess();
-    } on PlatformException {
-      granted = false;
-    } on MissingPluginException {
-      granted = false;
-    }
+    final granted = await _syncPermissionStatus();
     if (!mounted) return;
-    setState(() => _isGranted = granted);
+
     if (granted) {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(builder: (_) => const NotificationListScreen()),
@@ -55,8 +85,17 @@ class _PermissionScreenState extends State<PermissionScreen> {
       );
     }
   }
+
   @override
   Widget build(BuildContext context) {
+    // Đổi bảng màu cụm chuông sang xanh lá khi đã cấp quyền
+    final Color bellBgColor =
+    _isGranted ? const Color(0xFFECFDF5) : const Color(0xFFE0ECFF);
+    final Color bellIconColor =
+    _isGranted ? const Color(0xFF059669) : const Color(0xFF1D4ED8);
+    final Color accentDotColor =
+    _isGranted ? const Color(0xFF34D399) : Colors.blue.shade400;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -68,7 +107,8 @@ class _PermissionScreenState extends State<PermissionScreen> {
           children: [
             Icon(
               Icons.notifications_none_rounded,
-              color: Colors.blue.shade600,
+              color:
+              _isGranted ? const Color(0xFF059669) : Colors.blue.shade600,
               size: 24,
             ),
             const SizedBox(width: 8),
@@ -96,7 +136,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Cụm vòng tròn icon cái chuông
+              // Cụm vòng tròn icon cái chuông tự đổi sang xanh lá khi _isGranted == true
               SizedBox(
                 width: 140,
                 height: 140,
@@ -106,29 +146,27 @@ class _PermissionScreenState extends State<PermissionScreen> {
                     Container(
                       width: 112,
                       height: 112,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFE0ECFF),
+                      decoration: BoxDecoration(
+                        color: bellBgColor,
                         shape: BoxShape.circle,
                       ),
-                      child: const Center(
+                      child: Center(
                         child: Icon(
                           Icons.notifications_active_rounded,
                           size: 48,
-                          color: Color(0xFF1D4ED8),
+                          color: bellIconColor,
                         ),
                       ),
                     ),
-                    // Điểm trang trí dấu + nhỏ góc trên phải giống Figma
                     Positioned(
                       top: 14,
                       right: 16,
                       child: Icon(
                         Icons.add,
                         size: 16,
-                        color: Colors.blue.shade400,
+                        color: accentDotColor,
                       ),
                     ),
-                    // Điểm tròn trang trí góc dưới trái giống Figma
                     Positioned(
                       bottom: 22,
                       left: 14,
@@ -136,7 +174,7 @@ class _PermissionScreenState extends State<PermissionScreen> {
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: Colors.blue.shade300,
+                          color: accentDotColor,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -171,9 +209,10 @@ class _PermissionScreenState extends State<PermissionScreen> {
               ),
               const SizedBox(height: 28),
 
-              // Thẻ trạng thái: Chưa cấp quyền | Notification Access
+              // Thẻ trạng thái: Chưa cấp quyền / Đã cấp quyền | Notification Access
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
                   color: _isGranted
                       ? const Color(0xFFECFDF5)
