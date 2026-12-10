@@ -19,7 +19,15 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   StreamSubscription<NotificationItem>? _notificationSubscription;
   String _selectedFilter = 'Tất cả';
   String _searchKeyword = '';
-  final List<String> _filters = ['Tất cả', 'Zalo', 'Message', 'Ngân hàng'];
+
+  List<String> get _filters {
+    final appNames = _notifications
+        .map((item) => item.appName.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet()
+        .toList();
+    return ['Tất cả', ...appNames];
+  }
 
   final List<NotificationItem> _notifications = [];
 
@@ -29,6 +37,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     _startListening();
   }
 
+  // Đọc thông báo
   void _startListening() {
     _notificationSubscription?.cancel();
     _notificationSubscription = NotificationService.notifications.listen(
@@ -135,7 +144,9 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
                                 builder: (_) => NotificationDetailScreen(
                                   notification: notification,
                                   onDelete: () {
-                                    setState(() => _notifications.remove(notification));
+                                    setState(
+                                      () => _notifications.remove(notification),
+                                    );
                                     Navigator.of(context).pop();
                                   },
                                 ),
@@ -204,6 +215,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
           onPressed: () {
             setState(() {
               _notifications.clear();
+              _selectedFilter = 'Tất cả';
             });
           },
         ),
