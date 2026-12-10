@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/notification_item.dart';
 import '../widgets/notification_card.dart';
+import '../services/notification_service.dart';
+import 'notification_detail_screen.dart';
 
 class NotificationListScreen extends StatefulWidget {
   const NotificationListScreen({super.key});
@@ -12,51 +16,38 @@ class NotificationListScreen extends StatefulWidget {
 
 class _NotificationListScreenState extends State<NotificationListScreen> {
   bool _isListening = true;
+  StreamSubscription<NotificationItem>? _notificationSubscription;
   String _selectedFilter = 'Tất cả';
   String _searchKeyword = '';
   final List<String> _filters = ['Tất cả', 'Zalo', 'Message', 'Ngân hàng'];
 
-  // Dữ liệu giả để dựng & test UI (sau này thay bằng dữ liệu đọc thật)
-  final List<NotificationItem> _notifications = [
-    NotificationItem(
-      appName: 'Zalo',
-      title: 'Tin nhắn mới từ Minh Anh',
-      body: 'Bạn ơi, mai mình gặp nhau lúc 9:00 nhé. Mình gửi địa chỉ quán ở dưới...',
-      receivedAtLabel: '17:30',
-      icon: Icons.chat_bubble,
-      iconColor: const Color(0xFF2563EB),
-      bgColor: const Color(0xFFEFF6FF),
-    ),
-    NotificationItem(
-      appName: 'Ngân hàng',
-      title: 'Biến động số dư +500.000đ',
-      body: 'Tài khoản •• 2408 vừa nhận 500.000đ. Nội dung: Chuyển tiền từ Nguyễn An.',
-      receivedAtLabel: '17:18',
-      icon: Icons.account_balance,
-      iconColor: const Color(0xFF16A34A),
-      bgColor: const Color(0xFFECFDF5),
-    ),
-    NotificationItem(
-      appName: 'Messenger',
-      title: 'Huy đã gửi một tin nhắn',
-      body: 'Tớ đã cập nhật bản thiết kế mới rồi. Khi nào rảnh cậu xem giúp tớ nhé!',
-      receivedAtLabel: '16:54',
-      icon: Icons.bolt,
-      iconColor: const Color(0xFF7C3AED),
-      bgColor: const Color(0xFFF3E8FF),
-    ),
-    NotificationItem(
-      appName: 'Gmail',
-      title: 'Lịch họp nhóm tuần này',
-      body: 'Cuộc họp bắt đầu lúc 10:00 sáng thứ Sáu. Xem lời mời và lịch họp trong email.',
-      receivedAtLabel: '16:20',
-      icon: Icons.mail,
-      iconColor: const Color(0xFFEA580C),
-      bgColor: const Color(0xFFFFF7ED),
-    ),
-  ];
+  final List<NotificationItem> _notifications = [];
 
-  // TODO: Gắn Stream lắng nghe notification thật từ NotificationService trong initState()
+  @override
+  void initState() {
+    super.initState();
+    _startListening();
+  }
+
+  void _startListening() {
+    _notificationSubscription?.cancel();
+    _notificationSubscription = NotificationService.notifications.listen(
+      (notification) {
+        if (!mounted) return;
+        setState(() => _notifications.insert(0, notification));
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _isListening = false);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+    super.dispose();
+  }
 
   // Lọc danh sách theo chip và từ khóa tìm kiếm trên UI
   List<NotificationItem> get _filteredList {
@@ -138,7 +129,18 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
                         return NotificationCard(
                           item: displayList[index],
                           onTap: () {
-                            // TODO [UI trang 3]: Dùng Navigator.push mở sang trang Chi tiết thông báo
+                            final notification = displayList[index];
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => NotificationDetailScreen(
+                                  notification: notification,
+                                  onDelete: () {
+                                    setState(() => _notifications.remove(notification));
+                                    Navigator.of(context).pop();
+                                  },
+                                ),
+                              ),
+                            );
                           },
                         );
                       },
@@ -188,9 +190,13 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
           value: _isListening,
           activeTrackColor: const Color(0xFF2563EB),
           onChanged: (value) {
-            // setState báo Flutter vẽ lại giao diện theo giá trị mới của _isListening
             setState(() => _isListening = value);
-            // TODO [Bước 2 - Logic thật]: Gọi hàm bật/tắt dịch vụ lắng nghe notification tại đây
+            if (value) {
+              _startListening();
+            } else {
+              _notificationSubscription?.cancel();
+              _notificationSubscription = null;
+            }
           },
         ),
         IconButton(

@@ -1,4 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+
+import '../services/notification_service.dart';
+import 'notification_list_screen.dart';
 
 class PermissionScreen extends StatefulWidget {
   const PermissionScreen({super.key});
@@ -11,24 +15,46 @@ class _PermissionScreenState extends State<PermissionScreen> {
   // Trạng thái cấp quyền để trưởng nhóm dễ dàng gắn logic thật sau này
   bool _isGranted = false;
 
-  void _openPermissionSettings() {
-    // TODO: Trưởng nhóm gắn logic mở cài đặt Notification Access của Android tại đây
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Đang mở Cài đặt quyền truy cập thông báo...'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+  Future<void> _openPermissionSettings() async {
+    try {
+      await NotificationService.openNotificationAccessSettings();
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không thể mở Cài đặt: ${error.message ?? ''}')),
+      );
+    } on MissingPluginException {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Notification Access chỉ hỗ trợ trên Android.')),
+      );
+    }
   }
 
-  void _checkPermissionStatus() {
-    // TODO: Trưởng nhóm gắn logic kiểm tra lại trạng thái quyền tại đây
-    setState(() {
-      // Demo chuyển trạng thái khi bấm Kiểm tra lại (có thể sửa lại theo logic thật)
-      _isGranted = !_isGranted;
-    });
+  Future<void> _checkPermissionStatus() async {
+    bool granted;
+    try {
+      granted = await NotificationService.hasNotificationAccess();
+    } on PlatformException {
+      granted = false;
+    } on MissingPluginException {
+      granted = false;
+    }
+    if (!mounted) return;
+    setState(() => _isGranted = granted);
+    if (granted) {
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const NotificationListScreen()),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Vui lòng bật Notification Access rồi kiểm tra lại.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
