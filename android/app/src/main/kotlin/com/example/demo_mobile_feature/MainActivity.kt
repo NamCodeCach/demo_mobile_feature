@@ -1,23 +1,36 @@
 package com.example.demo_mobile_feature
 
-import android.content.Intent
 import android.content.ComponentName
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.util.ArrayList
 
 private const val ACCESS_CHANNEL = "demo_mobile_feature/notification_access"
 private const val NOTIFICATION_CHANNEL = "demo_mobile_feature/notifications"
 
 object NotificationEventBridge : EventChannel.StreamHandler {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val pendingQueue = ArrayList<Any>()
+
     @Volatile
     var sink: EventChannel.EventSink? = null
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
         sink = events
+        if (events != null) {
+            mainHandler.post {
+                while (pendingQueue.isNotEmpty()) {
+                    events.success(pendingQueue.removeAt(0))
+                }
+            }
+        }
     }
 
     override fun onCancel(arguments: Any?) {
@@ -25,7 +38,17 @@ object NotificationEventBridge : EventChannel.StreamHandler {
     }
 
     fun send(notification: Map<String, Any>) {
-        sink?.success(notification)
+        mainHandler.post {
+            val currentSink = sink
+            if (currentSink != null) {
+                currentSink.success(notification)
+            } else {
+                if (pendingQueue.size >= 50) {
+                    pendingQueue.removeAt(0)
+                }
+                pendingQueue.add(notification)
+            }
+        }
     }
 }
 
@@ -37,7 +60,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isPermissionGranted" -> {
-                        val enabledListeners = android.provider.Settings.Secure.getString(
+                        val enabledListeners = Settings.Secure.getString(
                             contentResolver,
                             "enabled_notification_listeners",
                         ).orEmpty()
